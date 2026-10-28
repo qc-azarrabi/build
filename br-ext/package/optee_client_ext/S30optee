@@ -3,7 +3,6 @@
 DAEMON="tee-supplicant"
 DAEMON_PATH="/usr/sbin"
 DAEMON_ARGS="-d /dev/teepriv0"
-PIDFILE="/var/run/$DAEMON.pid"
 
 start() {
 	# tee-supplicant and the client applications need not run as
@@ -29,7 +28,7 @@ start() {
 		return "$status"
 	fi
 	printf 'Starting %s: ' "$DAEMON"
-	start-stop-daemon -S -q -p "$PIDFILE" -c tee -x "$DAEMON_PATH/$DAEMON" \
+	start-stop-daemon -S -q -c tee -x "$DAEMON_PATH/$DAEMON" \
 		-- $DAEMON_ARGS
 	status=$?
 	if [ "$status" -eq 0 ]; then
@@ -42,7 +41,7 @@ start() {
 
 stop() {
 	printf 'Stopping %s: ' "$DAEMON"
-	start-stop-daemon -K -q -p "$PIDFILE"
+	start-stop-daemon -K -q -u tee -x "$DAEMON_PATH/$DAEMON"
 	status=$?
 	if [ "$status" -eq 0 ]; then
 		echo "OK"
