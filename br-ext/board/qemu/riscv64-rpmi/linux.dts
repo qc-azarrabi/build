@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+/dts-v1/;
+/include/ "qemu-virt.dtsi"
+
+/ {
+	model = "QEMU virt RPMI TEE validation (Linux)";
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		firmware@80000000 {
+			reg = <0 0x80000000 0 0x00200000>;
+			no-map;
+		};
+		linux-dtb@8d000000 {
+			reg = <0 0x8d000000 0 0x00100000>;
+			no-map;
+		};
+		optee@8e000000 {
+			reg = <0 0x8e000000 0 0x01000000>;
+			no-map;
+		};
+	};
+
+	mpxy: mailbox {
+		compatible = "riscv,sbi-mpxy-mbox";
+		#mbox-cells = <2>;
+	};
+	tee {
+		compatible = "riscv,rpmi-tee";
+		mboxes = <&mpxy 0x3000 0>;
+	};
+	system-msi {
+		compatible = "riscv,rpmi-system-msi";
+		mboxes = <&mpxy 0x2000 0>;
+		msi-parent = <&{/soc/interrupt-controller@28000000}>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
+	};
+};
+
+&{/memory@80000000} {
+	reg = <0 0x80000000 0 0x0e000000>;
+};
+&{/chosen} {
+	bootargs = "console=ttyS0,115200 earlycon=sbi root=/dev/ram0 rw loglevel=8";
+};
+/* These devices are outside the selected domain MMIO grants. */
+&{/soc/pci@30000000} { status = "disabled"; };
+&{/flash@20000000} { status = "disabled"; };
+&{/fw-cfg@10100000} { status = "disabled"; };
+&{/platform-bus@4000000} { status = "disabled"; };
+
+/* M-mode controllers are initialized and owned by OpenSBI. */
+&{/soc/interrupt-controller@c000000} { status = "disabled"; };
+&{/soc/interrupt-controller@24000000} { status = "disabled"; };
+&{/soc/clint@2000000} { status = "disabled"; };

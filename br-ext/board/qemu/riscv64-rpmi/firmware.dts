@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+/dts-v1/;
+/include/ "qemu-virt.dtsi"
+
+/ {
+	model = "QEMU virt RPMI TEE validation (trusted firmware)";
+	chosen {
+		opensbi-config {
+			compatible = "opensbi,config";
+			heap-size = <0x40000>;
+		};
+		opensbi-domains {
+			compatible = "opensbi,domain,config";
+			ram: ram {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x80000000>;
+				order = <28>;
+			};
+			secure: secure {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x8e000000>;
+				order = <24>;
+			};
+			trusted_dtb: trusted-dtb {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x8f000000>;
+				order = <24>;
+			};
+			uart: uart {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x10000000>;
+				order = <12>;
+				mmio;
+			};
+			uart_virtio: uart-virtio {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x10000000>;
+				order = <16>;
+				mmio;
+			};
+			s_aplic: s-aplic {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x0d000000>;
+				order = <15>;
+				mmio;
+			};
+			s_imsic: s-imsic {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x28000000>;
+				order = <12>;
+				mmio;
+			};
+			test_rtc: test-rtc {
+				compatible = "opensbi,domain,memregion";
+				base = <0 0x00100000>;
+				order = <13>;
+				mmio;
+			};
+			/* First listed domain owns hart 0 initially. */
+			tee_domain: optee {
+				compatible = "opensbi,domain,instance";
+				init-order = <0>;
+				possible-harts = <&{/cpus/cpu@0}>;
+				boot-hart = <&{/cpus/cpu@0}>;
+				root-regions-inheritance = "m-only";
+				/* Test normal RAM RW, private secure RAM RWX. */
+				regions = <&ram 0x1b>, <&secure 0x3f>,
+					  <&trusted_dtb 0>, <&uart 0x1b>;
+				next-addr = <0 0x8e000000>;
+				next-arg1 = <0 0x8ef00000>;
+				next-mode = <1>;
+			};
+			linux_domain: linux {
+				compatible = "opensbi,domain,instance";
+				init-order = <1>;
+				possible-harts = <&{/cpus/cpu@0}>;
+				boot-hart = <&{/cpus/cpu@0}>;
+				root-regions-inheritance = "m-only";
+				regions = <&ram 0x3f>, <&secure 0>,
+					  <&trusted_dtb 0>, <&uart_virtio 0x1b>,
+					  <&s_aplic 0x1b>, <&s_imsic 0x1b>,
+					  <&test_rtc 0x1b>;
+				next-addr = <0 0x80200000>;
+				next-arg1 = <0 0x8d000000>;
+				next-mode = <1>;
+				system-reset-allowed;
+			};
+		};
+	};
+	tee-bridge {
+		compatible = "opensbi,rpmi-mpxy-reqfwd-bridge";
+		riscv,domain = <&tee_domain>;
+		riscv,sbi-mpxy-channel-id = <0x3002>;
+		linux-endpoint {
+			compatible = "opensbi,rpmi-mpxy-reqfwd-tee";
+			riscv,domain = <&linux_domain>;
+			riscv,sbi-mpxy-channel-id = <0x3000>;
+			riscv,endpoint-id = <1>;
+		};
+	};
+	optee-endpoint {
+		compatible = "opensbi,rpmi-tee-channel";
+		riscv,domain = <&tee_domain>;
+		riscv,sbi-mpxy-channel-id = <0x3001>;
+		riscv,endpoint-id = <2>;
+		riscv,tee;
+		riscv,services = [48 61 78 e0 e7 f8 11 e3
+				  bc 5e 00 02 a5 d5 c5 1b];
+	};
+
+	tee_msi: tee-msi {
+		compatible = "opensbi,rpmi-tee-msi";
+		#mbox-cells = <2>;
+		msi-parent = <&{/soc/interrupt-controller@28000000}>;
+	};
+	linux-system-msi {
+		compatible = "riscv,rpmi-mpxy-system-msi";
+		riscv,domain = <&linux_domain>;
+		riscv,sbi-mpxy-channel-id = <0x2000>;
+		mboxes = <&tee_msi 2 0>;
+	};
+};

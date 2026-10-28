@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+/dts-v1/;
+
+/ {
+	model = "QEMU virt RPMI TEE validation (OP-TEE)";
+	compatible = "riscv-virtio";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <10000000>;
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "riscv";
+			/include/ "qemu-cpu-isa.dtsi"
+			reg = <0>;
+			status = "okay";
+		};
+	};
+	/* Only the normal RAM eligible for test parcels is discoverable here. */
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0 0x80000000 0 0x0e000000>;
+	};
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		firmware@80000000 {
+			reg = <0 0x80000000 0 0x00200000>;
+			no-map;
+		};
+	};
+	mpxy: mailbox {
+		compatible = "riscv,sbi-mpxy-mbox";
+		#mbox-cells = <2>;
+		status = "disabled";
+		secure-status = "okay";
+	};
+	optee-rpmi {
+		compatible = "riscv,optee-rpmi";
+		mboxes = <&mpxy 0x3002 0>, <&mpxy 0x3001 0>;
+		mbox-names = "reqfwd", "tee";
+		status = "disabled";
+		secure-status = "okay";
+	};
+};

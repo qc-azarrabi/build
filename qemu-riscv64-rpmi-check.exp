@@ -1,0 +1,134 @@
+#!/usr/bin/expect -f
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+
+set quiet 0
+set xtest_args ""
+set tests "all"
+set timeout 3600
+source [file join [file dirname $argv0] qemu-check-common.exp]
+parse_common_args
+
+if {$tests ni {xtest lifecycle all}} {
+	fail_with_message "Expected --tests xtest, lifecycle or all" 3
+}
+
+set command_id 0
+proc guest_command {command} {
+	incr ::command_id
+	set marker "RPMI_RC_$::command_id"
+	# Split the marker in the command so terminal echo cannot satisfy it.
+	send -- "$command; rc=\$?; \
+		printf '\\n%s%s:%s:END\\n' RPMI_RC_ $::command_id \"\$rc\"\r"
+	expect -re "$marker:(\[0-9\]+):END"
+	if {$expect_out(1,string) != 0} {
+		fail_with_message "Guest command failed: $command" 1
+	}
+	expect -re {# $}
+}
+
+proc stop_supplicant {} {
+	guest_command {/etc/init.d/S30optee stop && { \
+		for i in 1 2 3 4 5; do \
+			test -z "$(pidof tee-supplicant)" && break; sleep 1; \
+		done; test -z "$(pidof tee-supplicant)"; }}
+}
+
+log_user 0
+log_file -a -noappend serial0.log
+info "Starting RPMI QEMU...\n"
+spawn sh -c "exec $::env(QEMU) $::env(QEMU_CHECK_ARGS)"
+set qemu_pid [exp_pid]
+exit -onexit { catch {exec kill -TERM $::qemu_pid} }
+# Check failures on the shared secure/normal-world console at every stage.
+expect_before {
+	-re {Kernel panic|[EP]/TC[^\n]*Panic|assertion[^\n]*failed} {
+		fail_with_message "Guest panic or assertion: $expect_out(0,string)" 1
+	}
+	-re {rcu[^\n]*detected stalls} {
+		fail_with_message "Kernel RCU stall" 1
+	}
+	timeout { fail_with_message "Guest timed out" 2 }
+	eof { fail_with_message "Unexpected QEMU exit" 1 }
+}
+
+expect "login:"
+send -- "root\r"
+expect -re {# $}
+guest_command {stty -echo}
+
+# Discover the OP-TEE service through the transport rather than a fixed devname.
+guest_command {test -c /dev/tee0 && test -c /dev/teepriv0 && \
+	test -n "$(pidof tee-supplicant)"}
+guest_command {found=0; for dev in /sys/bus/rpmi_tee/devices/*; do \
+	test -f "$dev/uuid" || continue; \
+	if test "$(cat "$dev/uuid")" = 486178e0-e7f8-11e3-bc5e-0002a5d5c51b && \
+		test -L "$dev/driver"; then found=1; fi; \
+	done; test "$found" = 1}
+
+if {$tests in {xtest all}} {
+	info "Running xtest $xtest_args...\n"
+	# The common runner detects failing cases and tracks progress.
+	send -- "xtest $xtest_args; rc=\$?; \
+		printf '\\n%s%s:%s:END\\n' RPMI_XTEST_ RC \"\$rc\"\r"
+	check_test_result
+	# Require the final summary as well as the program's successful exit.
+	expect -re {([0-9]+) subtests? of which ([0-9]+) failed}
+	if {$expect_out(1,string) == 0 || $expect_out(2,string) != 0} {
+		fail_with_message "Empty or failing xtest subtest summary" 1
+	}
+	set subtests $expect_out(1,string)
+	expect -re {([0-9]+) test cases? of which ([0-9]+) failed}
+	if {$expect_out(1,string) == 0 || $expect_out(2,string) != 0} {
+		fail_with_message "Empty or failing xtest case summary" 1
+	}
+	info "xtest summary: cases=$expect_out(1,string), subtests=$subtests.\n"
+	expect -re {RPMI_XTEST_RC:([0-9]+):END}
+	if {$expect_out(1,string) != 0} {
+		fail_with_message "xtest returned an error" 1
+	}
+	expect -re {# $}
+}
+
+if {$tests in {lifecycle all}} {
+	info "Checking supplicant stop and transport rebind...\n"
+	stop_supplicant
+	guest_command {driver=/sys/bus/platform/drivers/riscv-rpmi-tee; dev=; \
+		for path in "$driver"/*; do test -L "$path" || continue; \
+			name=${path##*/}; test "$name" = module || dev=$name; \
+		done; test -n "$dev" && \
+		printf '%s' "$dev" > "$driver/unbind" && \
+		test ! -c /dev/tee0 && \
+		printf '%s' "$dev" > "$driver/bind" && \
+		test -c /dev/tee0 && test -c /dev/teepriv0}
+	guest_command {/etc/init.d/S30optee start && test -n "$(pidof tee-supplicant)"}
+	# An invocation after rebind proves the newly registered backend is usable.
+	send -- "optee_example_hello_world; rc=\$?; \
+		printf '\\n%s%s:%s:END\\n' RPMI_HELLO_ RC \"\$rc\"\r"
+	expect "TA incremented value to 43"
+	expect -re {RPMI_HELLO_RC:([0-9]+):END}
+	if {$expect_out(1,string) != 0} {
+		fail_with_message "Invocation after rebind failed" 1
+	}
+	expect -re {# $}
+}
+
+# The guest shutdown scripts stop the remaining supplicant instance.
+info "Shutting down...\n"
+send -- "poweroff\r"
+# Shutdown must exit normally, rather than matching the generic EOF failure.
+expect_before
+expect {
+	-re {Kernel panic|[EP]/TC[^\n]*Panic|assertion[^\n]*failed} {
+		fail_with_message "Guest panicked during shutdown" 1
+	}
+	eof {}
+	timeout { fail_with_message "QEMU did not power off" 2 }
+}
+set result [wait]
+unset qemu_pid
+if {[lindex $result 2] != 0 || [lindex $result 3] != 0 ||
+    [llength $result] > 4} {
+	fail_with_message "QEMU exited abnormally: $result" 1
+}
+info "RPMI regression/lifecycle checks passed.\n"
