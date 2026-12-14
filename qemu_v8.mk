@@ -79,8 +79,10 @@ ifneq ($(filter-out n 1 2 3,$(SPMC_AT_EL)),)
 $(error Unsupported SPMC_AT_EL value $(SPMC_AT_EL))
 endif
 
+# Both FF-A tests use the same peer.
 CFG_FFA_MEMORY_TEST ?= n
-FFA_TESTS := $(filter y,$(CFG_FFA_MEMORY_TEST))
+CFG_FFA_NOTIF_TEST ?= $(CFG_FFA_MEMORY_TEST)
+FFA_TESTS := $(filter y,$(CFG_FFA_MEMORY_TEST) $(CFG_FFA_NOTIF_TEST))
 ifneq ($(FFA_TESTS),)
 QEMU_TWO_OPTEE ?= y
 ifneq ($(QEMU_TWO_OPTEE),y)
