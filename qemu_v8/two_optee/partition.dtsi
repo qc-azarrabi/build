@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+#include "../optee_sp_manifest.dts"
+
+/ {
+	execution-ctx-count = <4>;
+	messaging-method = <0x603>; /* Direct Message 1 and 2, send/receive */
+
+	/* Both partitions use the FF-A console. */
+	/delete-node/ device-regions;
+};

@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+#include "../tb_fw_config.dts"
+
+&{/secure-partitions} {
+	op-tee-sp2 {
+		uuid = "2ff4b5e4-af2f-11ed-b9d7-5133fc99cce9";
+		load-address = <0xea00000>;
+	};
+};

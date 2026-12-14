@@ -79,6 +79,18 @@ ifneq ($(filter-out n 1 2 3,$(SPMC_AT_EL)),)
 $(error Unsupported SPMC_AT_EL value $(SPMC_AT_EL))
 endif
 
+# Boot two instances of the same OP-TEE image under Hafnium.
+# Run `make arm-tf-clean` when switching partition layouts.
+QEMU_TWO_OPTEE ?= n
+ifeq ($(QEMU_TWO_OPTEE),y)
+ifneq ($(PLAT_QEMU)-$(SPMC_AT_EL),virt-2)
+$(error QEMU_TWO_OPTEE requires PLAT_QEMU=virt and SPMC_AT_EL=2)
+endif
+SPMC_EL2_MANIFEST_DIR := ../build/qemu_v8/two_optee
+else
+SPMC_EL2_MANIFEST_DIR := ../build/qemu_v8
+endif
+
 ifeq ($(ARM_FIRMWARE_HANDOFF),y)
 ifneq ($(SPMC_AT_EL),n)
 $(error ARM_FIRMWARE_HANDOFF not supported with SPMC_AT_EL value $(SPMC_AT_EL))
@@ -242,11 +254,11 @@ TF_A_FLAGS_SPMC_AT_EL_1 += SPMC_OPTEE=1
 TF_A_FLAGS_SPMC_AT_EL_1 += QEMU_TOS_FW_CONFIG_DTS=../build/qemu_v8/spmc_el1_manifest_$(PLAT_QEMU).dts
 TF_A_FLAGS_SPMC_AT_EL_2  = SPD=spmd 
 TF_A_FLAGS_SPMC_AT_EL_2 += ENABLE_FEAT_SEL2=1
-TF_A_FLAGS_SPMC_AT_EL_2 += SP_LAYOUT_FILE=../build/qemu_v8/sp_layout.json
+TF_A_FLAGS_SPMC_AT_EL_2 += SP_LAYOUT_FILE=$(SPMC_EL2_MANIFEST_DIR)/sp_layout.json
 TF_A_FLAGS_SPMC_AT_EL_2 += NEED_FDT=yes
 TF_A_FLAGS_SPMC_AT_EL_2 += BL32=$(HAFNIUM_BIN)
-TF_A_FLAGS_SPMC_AT_EL_2 += QEMU_TOS_FW_CONFIG_DTS=../build/qemu_v8/spmc_el2_manifest.dts
-TF_A_FLAGS_SPMC_AT_EL_2 += QEMU_TB_FW_CONFIG_DTS=../build/qemu_v8/tb_fw_config.dts
+TF_A_FLAGS_SPMC_AT_EL_2 += QEMU_TOS_FW_CONFIG_DTS=$(SPMC_EL2_MANIFEST_DIR)/spmc_el2_manifest.dts
+TF_A_FLAGS_SPMC_AT_EL_2 += QEMU_TB_FW_CONFIG_DTS=$(SPMC_EL2_MANIFEST_DIR)/tb_fw_config.dts
 ifneq ($(PAUTH),y)
 TF_A_FLAGS_SPMC_AT_EL_2 += BRANCH_PROTECTION=1
 TF_A_FLAGS_SPMC_AT_EL_2 += ARM_ARCH_MAJOR=8 ARM_ARCH_MINOR=3
@@ -283,6 +295,7 @@ endif
 	rm -f $(BINARIES_PATH)/bl32_extra2.bin
 	rm -f $(BINARIES_PATH)/tos_fw_config.dtb
 	rm -f $(BINARIES_PATH)/op-tee.pkg
+	rm -f $(BINARIES_PATH)/op-tee-sp2.pkg
 ifeq ($(SPMC_AT_EL),1)
 	ln -sf $(TF_A_OUT)/fdts/spmc_el1_manifest_virt.dtb \
 		$(BINARIES_PATH)/tos_fw_config.dtb
@@ -296,6 +309,9 @@ else ifeq ($(SPMC_AT_EL),2)
 		$(BINARIES_PATH)/tb_fw_config.dtb
 	ln -sf $(HAFNIUM_BIN) $(BINARIES_PATH)/bl32.bin
 	ln -sf $(TF_A_OUT)/op-tee.pkg $(BINARIES_PATH)/op-tee.pkg
+ifeq ($(QEMU_TWO_OPTEE),y)
+	ln -sf $(TF_A_OUT)/op-tee-sp2.pkg $(BINARIES_PATH)/op-tee-sp2.pkg
+endif
 else ifeq ($(SPMC_AT_EL),3)
 	ln -sf $(TF_A_OUT)/fdts/spmc_el3_manifest.dtb \
 		$(BINARIES_PATH)/tos_fw_config.dtb
@@ -460,6 +476,9 @@ endif
 OPTEE_OS_COMMON_FLAGS += DEBUG=$(DEBUG) CFG_ARM_GICV3=$(GICV3)
 OPTEE_OS_COMMON_FLAGS_SPMC_AT_EL_1 = CFG_CORE_SEL1_SPMC=y
 OPTEE_OS_COMMON_FLAGS_SPMC_AT_EL_2 = CFG_CORE_SEL2_SPMC=y
+ifeq ($(QEMU_TWO_OPTEE),y)
+OPTEE_OS_COMMON_FLAGS_SPMC_AT_EL_2 += CFG_FFA_CONSOLE=y CFG_FFA_SERVICE=y
+endif
 OPTEE_OS_COMMON_FLAGS_SPMC_AT_EL_2 += CFG_ARM_GICV3=n CFG_CORE_HAFNIUM_INTC=y
 ifeq ($(PLAT_QEMU),virt)
 # [0e00.0000 0e2f.ffff] is reserved to early boot and SPMC

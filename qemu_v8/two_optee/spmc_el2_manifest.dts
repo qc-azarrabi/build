@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+#include "../spmc_el2_manifest.dts"
+
+&{/hypervisor/vm1} {
+	mem_size = <0x700000>;
+};
+
+&{/hypervisor} {
+	vm2 {
+		is_ffa_partition;
+		load_address = <0xea00000>;
+		debug_name = "op-tee-sp2";
+		vcpu_count = <4>;
+		mem_size = <0x600000>;
+	};
+};

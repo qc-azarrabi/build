@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-2-Clause
+
+#include "partition.dtsi"
+
+/ {
+	description = "op-tee-sp2";
+	load-address = <0xea00000>;
+	mem-size = <0x600000>;
+	boot-order = <1>;
+	/* Only the first partition advertises the OP-TEE service to Linux. */
+	uuid = <0xe4b5f42f 0xed112faf 0x3351d7b9 0xe9cc99fc>;
+};
