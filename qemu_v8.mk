@@ -79,8 +79,17 @@ ifneq ($(filter-out n 1 2 3,$(SPMC_AT_EL)),)
 $(error Unsupported SPMC_AT_EL value $(SPMC_AT_EL))
 endif
 
+CFG_FFA_MEMORY_TEST ?= n
+FFA_TESTS := $(filter y,$(CFG_FFA_MEMORY_TEST))
+ifneq ($(FFA_TESTS),)
+QEMU_TWO_OPTEE ?= y
+ifneq ($(QEMU_TWO_OPTEE),y)
+$(error The FF-A tests require QEMU_TWO_OPTEE=y)
+endif
+endif
+
 # Boot two instances of the same OP-TEE image under Hafnium.
-# Run `make arm-tf-clean` when switching partition layouts.
+# Run `make arm-tf-clean` when switching layouts or FF-A test configurations.
 QEMU_TWO_OPTEE ?= n
 ifeq ($(QEMU_TWO_OPTEE),y)
 ifneq ($(PLAT_QEMU)-$(SPMC_AT_EL),virt-2)
@@ -199,6 +208,10 @@ TF_A_EXPORTS ?= \
 	CROSS_COMPILE="$(CCACHE)$(AARCH64_CROSS_COMPILE)" \
 	CC="$(CCACHE)$(AARCH64_CROSS_COMPILE)gcc" \
 	LD="$(CCACHE)$(AARCH64_CROSS_COMPILE)ld"
+
+ifneq ($(FFA_TESTS),)
+TF_A_EXPORTS += DTC_CPPFLAGS="$(DTC_CPPFLAGS) -DCFG_FFA_TESTS"
+endif
 
 TF_A_DEBUG ?= $(DEBUG)
 ifeq ($(TF_A_DEBUG),0)
